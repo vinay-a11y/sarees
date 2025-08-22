@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}Product Details - Elegant Sarees{% endblock %}
+
+{% block content %}
+<section class="product-details">
+    <div class="container">
+        <div class="product-details-container" id="product-details">
+            <!-- Product details will be loaded here -->
+        </div>
+    </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+    // Inject productId from Flask into JS
+    const productId = {{ product_id  }};
+
+    async function loadProductDetails() {
+        try {
+            const response = await fetch(`/api/product/${productId}`);
+            const product = await response.json();
+            
+            if (product.error) {
+                document.getElementById('product-details').innerHTML = '<p class="error">Product not found.</p>';
+                return;
+            }
+            
+            document.getElementById('product-details').innerHTML = `
+                <div class="product-image-section">
+                    <img src="${product.image_url}" alt="${product.name}" class="main-product-image">
+                </div>
+                <div class="product-info-section">
+                    <h1>${product.name}</h1>
+                    <p class="product-category">${product.category} • ${product.fabric}</p>
+                    <p class="product-color">Color: ${product.color}</p>
+                    <p class="product-price">₹${product.price.toLocaleString()}</p>
+                    <div class="product-description">
+                        <h3>Description</h3>
+                        <p>${product.description}</p>
+                    </div>
+                    <div class="product-details-info">
+                        <div class="detail-item">
+                            <strong>Fabric:</strong> ${product.fabric}
+                        </div>
+                        <div class="detail-item">
+                            <strong>Category:</strong> ${product.category}
+                        </div>
+                        <div class="detail-item">
+                            <strong>Color:</strong> ${product.color}
+                        </div>
+                        <div class="detail-item">
+                            <strong>Stock:</strong> ${product.stock > 0 ? 'In Stock' : 'Out of Stock'}
+                        </div>
+                    </div>
+                    <div class="product-actions">
+                        <div class="quantity-selector">
+                            <label for="quantity">Quantity:</label>
+                            <input type="number" id="quantity" value="1" min="1" max="${product.stock}">
+                        </div>
+                        <button class="add-to-cart-btn large" onclick="addToCartWithQuantity()" ${product.stock === 0 ? 'disabled' : ''}>
+                            ${product.stock === 0 ? 'Out of Stock' : 'Add to Cart'}
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            // Store product data for cart functionality
+            window.currentProduct = product;
+            
+        } catch (error) {
+            console.error('Error loading product details:', error);
+            document.getElementById('product-details').innerHTML = '<p class="error">Error loading product details.</p>';
+        }
+    }
+
+    function addToCartWithQuantity() {
+        const quantity = parseInt(document.getElementById('quantity').value);
+        const product = window.currentProduct;
+        
+        for (let i = 0; i < quantity; i++) {
+            addToCart(product.id, product.name, product.price, product.image_url);
+        }
+        
+        // Show success message
+        showNotification('Product added to cart successfully!');
+    }
+
+    document.addEventListener('DOMContentLoaded', loadProductDetails);
+</script>
+{% endblock %}

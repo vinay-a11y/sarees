@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}Shopping Cart - Elegant Sarees{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div class="container">
+        <h1>Shopping Cart</h1>
+        <p>Review your selected items</p>
+    </div>
+</section>
+
+<section class="cart-section">
+    <div class="container">
+        <div class="cart-container">
+            <div class="cart-items" id="cart-items">
+                <!-- Cart items will be loaded here -->
+            </div>
+            <div class="cart-summary">
+                <h3>Order Summary</h3>
+                <div class="summary-item">
+                    <span>Subtotal:</span>
+                    <span id="cart-subtotal">₹0</span>
+                </div>
+                <div class="summary-item">
+                    <span>Shipping:</span>
+                    <span>Free</span>
+                </div>
+                <div class="summary-item total">
+                    <span>Total:</span>
+                    <span id="cart-total">₹0</span>
+                </div>
+                <button class="checkout-btn" id="checkout-btn" onclick="proceedToCheckout()">
+                    Proceed to Checkout
+                </button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Checkout Modal -->
+<div class="modal" id="checkout-modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeCheckoutModal()">&times;</span>
+        <h2>Checkout</h2>
+        <form id="checkout-form">
+            <div class="form-group">
+                <label for="shipping-address">Shipping Address:</label>
+                <textarea id="shipping-address" required placeholder="Enter your complete address"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="phone">Phone Number:</label>
+                <input type="tel" id="phone" required placeholder="Enter your phone number">
+            </div>
+            <div class="order-summary-modal">
+                <h3>Order Summary</h3>
+                <div id="checkout-items"></div>
+                <div class="total-amount">
+                    <strong>Total: <span id="checkout-total">₹0</span></strong>
+                </div>
+            </div>
+            <button type="submit" class="place-order-btn">Place Order</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function loadCartItems() {
+    const cart = getCart();
+    const cartItemsContainer = document.getElementById('cart-items');
+    
+    if (cart.length === 0) {
+        cartItemsContainer.innerHTML = `
+            <div class="empty-cart">
+                <i class="fas fa-shopping-cart"></i>
+                <h3>Your cart is empty</h3>
+                <p>Add some beautiful sarees to your cart</p>
+                <a href="/products" class="cta-button">Shop Now</a>
+            </div>
+        `;
+        document.getElementById('checkout-btn').disabled = true;
+        return;
+    }
+    
+    cartItemsContainer.innerHTML = '';
+    let total = 0;
+    
+    cart.forEach((item, index) => {
+        const itemTotal = item.price * item.quantity;
+        total += itemTotal;
+        
+        const cartItem = document.createElement('div');
+        cartItem.className = 'cart-item';
+        cartItem.innerHTML = `
+            <div class="item-image">
+                <img src="${item.image_url}" alt="${item.name}">
+            </div>
+            <div class="item-details">
+                <h3>${item.name}</h3>
+                <p class="item-price">₹${item.price.toLocaleString()}</p>
+            </div>
+            <div class="item-quantity">
+                <button onclick="updateQuantity(${index}, -1)">-</button>
+                <span>${item.quantity}</span>
+                <button onclick="updateQuantity(${index}, 1)">+</button>
+            </div>
+            <div class="item-total">
+                <p>₹${itemTotal.toLocaleString()}</p>
+            </div>
+            <div class="item-remove">
+                <button onclick="removeFromCart(${index})" class="remove-btn">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+        `;
+        cartItemsContainer.appendChild(cartItem);
+    });
+    
+    document.getElementById('cart-subtotal').textContent = `₹${total.toLocaleString()}`;
+    document.getElementById('cart-total').textContent = `₹${total.toLocaleString()}`;
+    document.getElementById('checkout-btn').disabled = false;
+}
+
+function updateQuantity(index, change) {
+    const cart = getCart();
+    cart[index].quantity += change;
+    
+    if (cart[index].quantity <= 0) {
+        cart.splice(index, 1);
+    }
+    
+    saveCart(cart);
+    loadCartItems();
+    updateCartCount();
+}
+
+function removeFromCart(index) {
+    const cart = getCart();
+    cart.splice(index, 1);
+    saveCart(cart);
+    loadCartItems();
+    updateCartCount();
+    showNotification('Item removed from cart');
+}
+
+function proceedToCheckout() {
+    if (!isLoggedIn()) {
+        showNotification('Please login to proceed with checkout');
+        window.location.href = '/login';
+        return;
+    }
+    
+    const cart = getCart();
+    const checkoutItems = document.getElementById('checkout-items');
+    const checkoutTotal = document.getElementById('checkout-total');
+    
+    let total = 0;
+    let itemsHtml = '';
+    
+    cart.forEach(item => {
+        const itemTotal = item.price * item.quantity;
+        total += itemTotal;
+        itemsHtml += `
+            <div class="checkout-item">
+                <span>${item.name} x ${item.quantity}</span>
+                <span>₹${itemTotal.toLocaleString()}</span>
+            </div>
+        `;
+    });
+    
+    checkoutItems.innerHTML = itemsHtml;
+    checkoutTotal.textContent = `₹${total.toLocaleString()}`;
+    
+    document.getElementById('checkout-modal').style.display = 'block';
+}
+
+function closeCheckoutModal() {
+    document.getElementById('checkout-modal').style.display = 'none';
+}
+
+document.getElementById('checkout-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const cart = getCart();
+    const shippingAddress = document.getElementById('shipping-address').value;
+    const phone = document.getElementById('phone').value;
+    
+    try {
+        const response = await fetch('/api/place-order', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                items: cart,
+                shipping_address: shippingAddress,
+                phone: phone
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            // Clear cart
+            saveCart([]);
+            updateCartCount();
+            
+            showNotification('Order placed successfully!');
+            closeCheckoutModal();
+            
+            // Redirect to orders page
+            setTimeout(() => {
+                window.location.href = '/orders';
+            }, 2000);
+        } else {
+            showNotification('Error placing order: ' + result.error);
+        }
+    } catch (error) {
+        console.error('Error placing order:', error);
+        showNotification('Error placing order. Please try again.');
+    }
+});
+
+document.addEventListener('DOMContentLoaded', loadCartItems);
+</script>
+{% endblock %}

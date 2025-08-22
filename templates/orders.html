@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+
+{% block title %}My Orders - ShipToRocksCollection{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div class="container">
+        <h1>My Orders</h1>
+        <p>Track your order history and manage your purchases</p>
+    </div>
+</section>
+
+<!-- Added order status filter tabs -->
+<section class="orders-filter">
+    <div class="container">
+        <div class="filter-tabs">
+            <button class="filter-tab" data-filter="current">Current Orders</button>
+            <button class="filter-tab" data-filter="delivered">Delivered</button>
+            <button class="filter-tab" data-filter="recent">Recent Orders</button>
+        </div>
+    </div>
+</section>
+
+<section class="orders-section">
+    <div class="container">
+        <!-- Added order statistics cards -->
+        <div class="order-stats">
+            <div class="stat-card">
+                <div class="stat-icon">📦</div>
+                <div class="stat-info">
+                    <h3 id="total-orders">0</h3>
+                    <p>Total Orders</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🚚</div>
+                <div class="stat-info">
+                    <h3 id="active-orders">0</h3>
+                    <p>Active Orders</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">✅</div>
+                <div class="stat-info">
+                    <h3 id="delivered-orders">0</h3>
+                    <p>Delivered</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">💰</div>
+                <div class="stat-info">
+                    <h3 id="total-spent">₹0</h3>
+                    <p>Total Spent</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="orders-container" id="orders-container">
+            <!-- Orders will be loaded here -->
+        </div>
+    </div>
+</section>
+
+<!-- Added order tracking modal -->
+<div id="tracking-modal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Order Tracking</h2>
+            <span class="close">&times;</span>
+        </div>
+        <div class="modal-body" id="tracking-content">
+            <!-- Tracking content will be loaded here -->
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentFilter = 'all';
+let allOrders = [];
+
+async function loadOrders(filter = 'all') {
+    try {
+        let endpoint = '/api/orders';
+        if (filter === 'current' || filter === 'recent') {
+            endpoint = `/api/orders/status/${filter}`;
+        } else if (filter !== 'all') {
+            endpoint = `/api/orders/status/${filter}`;
+        }
+
+        const response = await fetch(endpoint);
+        const orders = await response.json();
+        
+        const container = document.getElementById('orders-container');
+        
+        if (orders.error) {
+            container.innerHTML = '<p class="error">Please login to view your orders.</p>';
+            return;
+        }
+        
+        if (filter === 'all') {
+            allOrders = orders;
+            updateOrderStats(orders);
+        }
+        
+        if (orders.length === 0) {
+            container.innerHTML = `
+                <div class="no-orders">
+                    <div class="no-orders-icon">📦</div>
+                    <h3>No ${filter === 'all' ? '' : filter} orders found</h3>
+                    <p>${getEmptyMessage(filter)}</p>
+                    <a href="/products" class="cta-button">
+                        <i class="fas fa-shopping-bag"></i>
+                        Start Shopping
+                    </a>
+                </div>
+            `;
+            return;
+        }
+        
+        container.innerHTML = '';
+        
+        orders.forEach(order => {
+            const orderCard = document.createElement('div');
+            orderCard.className = 'order-card animate-fade-in';
+            
+            const statusClass = getStatusClass(order.status);
+            const orderDate = new Date(order.created_at).toLocaleDateString('en-IN', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+            
+            orderCard.innerHTML = `
+                <div class="order-header">
+                    <div class="order-left">
+                        <div class="order-id">Order #${order.id}</div>
+                        <div class="order-date">
+                            <i class="fas fa-calendar"></i>
+                            ${orderDate}
+                        </div>
+                    </div>
+                    <div class="order-right">
+                        <div class="order-status ${statusClass}">
+                            ${getStatusIcon(order.status)} ${order.status.toUpperCase()}
+                        </div>
+                        <div class="order-total">₹${order.total_amount.toLocaleString()}</div>
+                    </div>
+                </div>
+                <div class="order-body">
+                    <div class="order-items">
+                        <i class="fas fa-box"></i>
+                        <span>${order.items}</span>
+                    </div>
+                    <div class="order-actions">
+                        <button class="btn-track" onclick="trackOrder(${order.id})">
+                            <i class="fas fa-truck"></i>
+                            Track Order
+                        </button>
+                        ${order.status === 'delivered' ? 
+                            `<button class="btn-reorder" onclick="reorderItems(${order.id})">
+                                <i class="fas fa-redo"></i>
+                                Reorder
+                            </button>` : ''
+                        }
+                    </div>
+                </div>
+                <div class="order-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: ${getProgressWidth(order.status)}%"></div>
+                    </div>
+                </div>
+            `;
+            
+            container.appendChild(orderCard);
+        });
+        
+    } catch (error) {
+        console.error('Error loading orders:', error);
+        document.getElementById('orders-container').innerHTML = '<p class="error">Error loading orders. Please try again.</p>';
+    }
+}
+
+function updateOrderStats(orders) {
+    const totalOrders = orders.length;
+    const activeOrders = orders.filter(o => !['delivered', 'cancelled'].includes(o.status)).length;
+    const deliveredOrders = orders.filter(o => o.status === 'delivered').length;
+    const totalSpent = orders.reduce((sum, order) => sum + order.total_amount, 0);
+
+    document.getElementById('total-orders').textContent = totalOrders;
+    document.getElementById('active-orders').textContent = activeOrders;
+    document.getElementById('delivered-orders').textContent = deliveredOrders;
+    document.getElementById('total-spent').textContent = `₹${totalSpent.toLocaleString()}`;
+}
+
+function getStatusClass(status) {
+    const statusMap = {
+        'pending': 'status-pending',
+        'confirmed': 'status-confirmed',
+        'dispatched': 'status-dispatched',
+        'delivered': 'status-delivered',
+        'cancelled': 'status-cancelled'
+    };
+    return statusMap[status.toLowerCase()] || 'status-pending';
+}
+
+function getStatusIcon(status) {
+    const iconMap = {
+        'pending': '⏳',
+        'confirmed': '✅',
+        'dispatched': '🚚',
+        'delivered': '📦',
+        'cancelled': '❌'
+    };
+    return iconMap[status.toLowerCase()] || '⏳';
+}
+
+function getProgressWidth(status) {
+    const progressMap = {
+        'pending': 25,
+        'confirmed': 50,
+        'dispatched': 75,
+        'delivered': 100,
+        'cancelled': 0
+    };
+    return progressMap[status.toLowerCase()] || 25;
+}
+
+function getEmptyMessage(filter) {
+    const messages = {
+        'all': 'Start shopping to see your orders here',
+        'current': 'No active orders at the moment',
+        'pending': 'No pending orders',
+        'confirmed': 'No confirmed orders',
+        'dispatched': 'No dispatched orders',
+        'delivered': 'No delivered orders yet',
+        'recent': 'No recent orders to show'
+    };
+    return messages[filter] || 'No orders found';
+}
+
+async function trackOrder(orderId) {
+    try {
+        const response = await fetch(`/api/order/track/${orderId}`);
+        const orderData = await response.json();
+        
+        if (orderData.error) {
+            alert('Error loading order details');
+            return;
+        }
+        
+        const modal = document.getElementById('tracking-modal');
+        const content = document.getElementById('tracking-content');
+        
+        content.innerHTML = `
+            <div class="tracking-header">
+                <h3>Order #${orderData.id}</h3>
+                <div class="tracking-status ${getStatusClass(orderData.status)}">
+                    ${getStatusIcon(orderData.status)} ${orderData.status.toUpperCase()}
+                </div>
+            </div>
+            
+            <div class="tracking-details">
+                <div class="detail-row">
+                    <strong>Order Date:</strong> ${new Date(orderData.created_at).toLocaleDateString('en-IN')}
+                </div>
+                <div class="detail-row">
+                    <strong>Total Amount:</strong> ₹${orderData.total_amount.toLocaleString()}
+                </div>
+                <div class="detail-row">
+                    <strong>Shipping Address:</strong> ${orderData.shipping_address}
+                </div>
+                <div class="detail-row">
+                    <strong>Phone:</strong> ${orderData.phone}
+                </div>
+                <div class="detail-row">
+                    <strong>Items:</strong> ${orderData.items}
+                </div>
+            </div>
+            
+            <div class="tracking-timeline">
+                <h4>Order Timeline</h4>
+                <div class="timeline">
+                    ${orderData.timeline.map(step => `
+                        <div class="timeline-step ${step.completed ? 'completed' : ''}">
+                            <div class="timeline-icon">
+                                ${step.completed ? '✅' : '⭕'}
+                            </div>
+                            <div class="timeline-content">
+                                <h5>${step.title}</h5>
+                                <p>${step.description}</p>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+        
+        modal.style.display = 'block';
+        
+    } catch (error) {
+        console.error('Error tracking order:', error);
+        alert('Error loading order tracking information');
+    }
+}
+
+function reorderItems(orderId) {
+    // Implementation for reordering items
+    alert('Reorder functionality will be implemented soon!');
+}
+
+// Filter tab functionality
+document.addEventListener('DOMContentLoaded', function() {
+    loadOrders();
+    
+    // Filter tabs
+    document.querySelectorAll('.filter-tab').forEach(tab => {
+        tab.addEventListener('click', function() {
+            document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+            this.classList.add('active');
+            
+            const filter = this.dataset.filter;
+            currentFilter = filter;
+            loadOrders(filter);
+        });
+    });
+    
+    // Modal functionality
+    const modal = document.getElementById('tracking-modal');
+    const closeBtn = modal.querySelector('.close');
+    
+    closeBtn.addEventListener('click', function() {
+        modal.style.display = 'none';
+    });
+    
+    window.addEventListener('click', function(event) {
+        if (event.target === modal) {
+            modal.style.display = 'none';
+        }
+    });
+});
+</script>
+{% endblock %}

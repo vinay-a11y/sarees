@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Products - Elegant Sarees{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div class="container">
+        <h1>Our Saree Collection</h1>
+        <p>Discover the perfect saree for every occasion</p>
+    </div>
+</section>
+
+<section class="products-section">
+    <div class="container">
+        <div class="filters">
+            <div class="filter-group">
+                <label for="category-filter">Category:</label>
+                <select id="category-filter">
+                    <option value="">All Categories</option>
+                    <option value="Traditional">Traditional</option>
+                    <option value="Designer">Designer</option>
+                    <option value="Party Wear">Party Wear</option>
+                    <option value="Casual">Casual</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="fabric-filter">Fabric:</label>
+                <select id="fabric-filter">
+                    <option value="">All Fabrics</option>
+                    <option value="Silk">Silk</option>
+                    <option value="Cotton">Cotton</option>
+                    <option value="Georgette">Georgette</option>
+                    <option value="Chiffon">Chiffon</option>
+                    <option value="Net">Net</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="price-filter">Price Range:</label>
+                <select id="price-filter">
+                    <option value="">All Prices</option>
+                    <option value="0-1000">Under ₹1,000</option>
+                    <option value="1000-2000">₹1,000 - ₹2,000</option>
+                    <option value="2000-3000">₹2,000 - ₹3,000</option>
+                    <option value="3000+">Above ₹3,000</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="products-grid" id="products-container">
+            <!-- Products will be loaded here -->
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allProducts = [];
+
+async function loadProducts() {
+    try {
+        const response = await fetch('/api/products');
+        allProducts = await response.json();
+        displayProducts(allProducts);
+    } catch (error) {
+        console.error('Error loading products:', error);
+    }
+}
+
+function displayProducts(products) {
+    const container = document.getElementById('products-container');
+    container.innerHTML = '';
+    
+    if (products.length === 0) {
+        container.innerHTML = '<p class="no-products">No products found matching your criteria.</p>';
+        return;
+    }
+    
+    products.forEach(product => {
+        const productCard = createProductCard(product);
+        container.appendChild(productCard);
+    });
+}
+
+function createProductCard(product) {
+    const card = document.createElement('div');
+    card.className = 'product-card';
+    card.innerHTML = `
+        <div class="product-image">
+            <img src="${product.image_url}" alt="${product.name}">
+            <div class="product-overlay">
+                <a href="/product-details/${product.id}" class="view-product">View Details</a>
+            </div>
+        </div>
+        <div class="product-info">
+            <h3>${product.name}</h3>
+            <p class="product-category">${product.category} • ${product.fabric}</p>
+            <p class="product-color">Color: ${product.color}</p>
+            <p class="product-price">₹${product.price.toLocaleString()}</p>
+            <button class="add-to-cart-btn" onclick="addToCart(${product.id}, '${product.name}', ${product.price}, '${product.image_url}')">
+                Add to Cart
+            </button>
+        </div>
+    `;
+    return card;
+}
+
+function filterProducts() {
+    const categoryFilter = document.getElementById('category-filter').value;
+    const fabricFilter = document.getElementById('fabric-filter').value;
+    const priceFilter = document.getElementById('price-filter').value;
+    
+    let filteredProducts = allProducts;
+    
+    if (categoryFilter) {
+        filteredProducts = filteredProducts.filter(p => p.category === categoryFilter);
+    }
+    
+    if (fabricFilter) {
+        filteredProducts = filteredProducts.filter(p => p.fabric === fabricFilter);
+    }
+    
+    if (priceFilter) {
+        const [min, max] = priceFilter.split('-').map(p => p.replace('+', ''));
+        filteredProducts = filteredProducts.filter(p => {
+            if (max) {
+                return p.price >= parseInt(min) && p.price <= parseInt(max);
+            } else {
+                return p.price >= parseInt(min);
+            }
+        });
+    }
+    
+    displayProducts(filteredProducts);
+}
+
+// Add event listeners for filters
+document.addEventListener('DOMContentLoaded', () => {
+    loadProducts();
+    
+    document.getElementById('category-filter').addEventListener('change', filterProducts);
+    document.getElementById('fabric-filter').addEventListener('change', filterProducts);
+    document.getElementById('price-filter').addEventListener('change', filterProducts);
+});
+</script>
+{% endblock %}
